@@ -131,7 +131,7 @@
   <button data-btn="other">Other</button>
 </section>
 
-<section class="last" id="last"><span class="empty">Tap the moment it happens. Each tap is timed on the phone, so a slow network can't change it.</span></section>
+<section class="last" id="last"><span class="empty">Pick the game first, then tap the moment it happens. Each tap is timed on the phone, so a slow network can't change it.</span></section>
 
 <script>
 // sb-auth.js: sign-in for any static page on the shared Supabase project (Projects/ACCOUNTS.md).
@@ -291,18 +291,20 @@ window.SB = (() => {
     if (r.ok) { denied = false; return { acked: batch.map((t) => t.id), st: null }; }
     if (r.status === 401 || r.status === 403) { denied = r.status === 403; throw new Error("not allowed"); }
     if (r.status >= 500) throw new Error("server");
-    const acked = [];                       // one bad row must not block the rest: send singly, drop what is refused
+    const acked = [], refusedIds = [];      // one bad row must not block the rest: send singly, drop what is refused
     for (const t of batch) {
       r = await post([t]);
-      if (r.ok || (r.status >= 400 && r.status < 500 && r.status !== 401 && r.status !== 403)) acked.push(t.id);
+      if (r.ok) acked.push(t.id);
+      else if (r.status >= 400 && r.status < 500 && r.status !== 401 && r.status !== 403) { acked.push(t.id); refusedIds.push(t.id); }
     }
-    return { acked, st: null };
+    return { acked, refusedIds, st: null };
   }
 
   let games = LS("games") || [];
   let game = LS("game") || null;            // {event, league, title, away, home}
   let queue = LS("queue") || [];            // taps not yet acknowledged
   let sent = LS("sent") || 0;
+  let refused = LS("refused") || 0;         // taps the server would not take (shown, never hidden)
   let last = LS("last") || null;            // the tap shown in the strip
   let samples = [];                         // clock sync samples this page load
   let stale = LS("sync") || null;           // best sample from an earlier load
@@ -337,7 +339,7 @@ window.SB = (() => {
     const b = best();
     const use = b || stale;
     const tap = {
-      id: uid(), event: game ? game.event : null, btn, side: side || null,
+      id: uid(), event: game ? game.event : "NOGAME-" + new Date().toISOString().slice(0, 10), btn, side: side || null,
       team: side && game ? game[side] : null,
       raw: Math.round(raw),
       off: use ? Math.round(use.off * 10) / 10 : null,
@@ -355,7 +357,7 @@ window.SB = (() => {
   }
   function amend(fields) {      // tag a team or void the last tap; a new row that points at it
     if (!last) return;
-    queue.push(Object.assign({ id: uid(), event: game ? game.event : null, ref: last.id,
+    queue.push(Object.assign({ id: uid(), event: game ? game.event : "NOGAME-" + new Date().toISOString().slice(0, 10), ref: last.id,
                                raw: Math.round(clock()) }, fields));
     LS("queue", queue); flush();
   }
@@ -368,13 +370,14 @@ window.SB = (() => {
     batch.forEach((t) => (t.n_try = (t.n_try || 0) + 1));
     try {
       const j = await sendTaps(batch);
-      const ok = new Set(j.acked || []);
+      const ok = new Set(j.acked || []), bad = new Set(j.refusedIds || []);
+      if (bad.size) { refused += bad.size; LS("refused", refused); }
       if (last && ok.has(last.id) && last.up === null) {
         const t = batch.find((x) => x.id === last.id);
-        last.up = t && t.ct && j.st ? Math.round(j.st * 1000 - t.ct * 1000) : -1;
+        last.up = bad.has(last.id) ? -2 : t && t.ct && j.st ? Math.round(j.st * 1000 - t.ct * 1000) : -1;
         LS("last", last); paintLast();
       }
-      sent += batch.filter((t) => ok.has(t.id) && !t.ref).length;
+      sent += batch.filter((t) => ok.has(t.id) && !bad.has(t.id) && !t.ref).length;
       queue = queue.filter((t) => !ok.has(t.id));
       LS("queue", queue); LS("sent", sent);
     } catch (e) { /* stays queued */ }
@@ -422,8 +425,9 @@ window.SB = (() => {
     else if (stale) pill("p-sync", "warn", "clock from last sync");
     else pill("p-sync", "bad", "clock not synced");
     const q = queue.filter((t) => !t.ref).length;
-    pill("p-net", denied ? "bad" : q ? "warn" : "ok",
-         denied ? "not on the tester list" : sent + " sent" + (q ? " · " + q + " waiting" : ""));
+    pill("p-net", denied || refused ? "bad" : q ? "warn" : "ok",
+         denied ? "not on the tester list"
+                : sent + " sent" + (q ? " · " + q + " waiting" : "") + (refused ? " · " + refused + " refused" : ""));
     if (paper && paper.n) {
       $("p-paper").hidden = false;
       pill("p-paper", paper.pnl >= 0 ? "ok" : "bad", "paper today " + money(paper.pnl) + " · " + paper.n + " trades");
@@ -441,7 +445,7 @@ window.SB = (() => {
     what.className = "what" + (last.void ? " void" : ""); what.textContent = name + who;
     const when = document.createElement("div");
     when.className = "when";
-    when.textContent = hh + (last.up === null ? " · sending…" : last.up < 0 ? " · saved" : " · reached home in " + last.up + " ms");
+    when.textContent = hh + (last.up === null ? " · sending…" : last.up === -2 ? " · NOT saved: the server refused it" : last.up < 0 ? " · saved" : " · reached home in " + last.up + " ms");
     const chips = document.createElement("div"); chips.className = "chips";
     if (last.btn !== "score" && game) {
       for (const side of ["away", "home"]) {
