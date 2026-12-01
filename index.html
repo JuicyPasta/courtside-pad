@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0d10">
+<title>Courtside pad</title>
+<style>
+  :root {
+    --bg: #0b0d10; --panel: #151a20; --line: #2a323c; --text: #eef1f4; --dim: #93a0ad;
+    --away: #2f6fed; --home: #e8590c; --ok: #37b26c; --warn: #e0a100; --bad: #e5484d;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
+  body { display: grid; grid-template-rows: auto 1fr auto auto; height: 100dvh; gap: 10px;
+    padding: calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 10px)
+             calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 10px); }
+
+  header { display: grid; gap: 8px; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  select { flex: 1; min-width: 0; appearance: none; background: var(--panel); color: var(--text);
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: inherit; font-weight: 600; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .seg button { background: var(--panel); color: var(--dim); padding: 9px 16px; font-weight: 600;
+    touch-action: manipulation; }
+  .seg button.on { background: var(--text); color: var(--bg); }
+  #stake { flex: 1; font-weight: 500; }
+  #signin { position: fixed; inset: 0; z-index: 5; background: var(--bg); display: grid; align-content: center;
+    gap: 12px; padding: 28px; -webkit-user-select: text; user-select: text; }
+  #signin[hidden] { display: none; }
+  #signin h1 { margin: 0; font-size: 28px; } #signin p { margin: 0 0 6px; color: var(--dim); }
+  #signin input { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px;
+    padding: 14px 12px; font: inherit; font-size: 17px; }
+  #signin button { background: var(--text); color: var(--bg); border-radius: 10px; padding: 14px; font-weight: 700;
+    touch-action: manipulation; }
+  #si-msg { color: var(--warn); min-height: 1.3em; font-size: 14px; }
+  .paper { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--dim); }
+  .paper .up { color: var(--ok); font-weight: 700; } .paper .down { color: var(--bad); font-weight: 700; }
+  .pills { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pill { font-size: 12px; padding: 4px 9px; border-radius: 999px; background: var(--panel);
+    border: 1px solid var(--line); color: var(--dim); font-variant-numeric: tabular-nums; }
+  .pill b { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px;
+    background: var(--dim); vertical-align: 1px; }
+  .pill.ok b { background: var(--ok); } .pill.warn b { background: var(--warn); } .pill.bad b { background: var(--bad); }
+
+  button { font: inherit; color: #fff; border: 0; touch-action: none; cursor: pointer; }
+  .teams { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-height: 0; }
+  .team { border-radius: 18px; display: grid; place-content: center; gap: 2px; text-align: center;
+    transition: filter .25s ease-out, transform .08s; }
+  .team .code { font-size: clamp(34px, 12vw, 64px); font-weight: 800; letter-spacing: .02em; line-height: 1; }
+  .team .what { font-size: 15px; opacity: .85; }
+  .team .side { font-size: 11px; letter-spacing: .12em; opacity: .7; margin-bottom: 6px; }
+  #away { background: var(--away); } #home { background: var(--home); }
+  .more { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .more button { background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 16px 8px; font-weight: 600; font-size: 15px; transition: filter .25s ease-out; }
+  .hit { filter: brightness(2.1) saturate(.4); transition: none !important; transform: scale(.985); }
+
+  .last { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px;
+    display: grid; gap: 8px; min-height: 76px; }
+  .last .what { font-weight: 700; }
+  .last .when { color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .chips { display: flex; gap: 6px; }
+  .chips button { background: transparent; border: 1px solid var(--line); border-radius: 999px;
+    padding: 7px 12px; font-size: 13px; color: var(--text); touch-action: manipulation; }
+  .chips button.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .chips .undo { margin-left: auto; color: var(--bad); border-color: #5a2b2e; }
+  .void { text-decoration: line-through; opacity: .5; }
+  .empty { color: var(--dim); font-size: 14px; align-self: center; }
+</style>
+</head>
+<body>
+<form id="signin" hidden>
+  <h1>Courtside</h1>
+  <p>Sign in with the email you were invited on and the 6-digit code you were sent.</p>
+  <input id="si-email" type="email" inputmode="email" autocomplete="email" placeholder="Email" required>
+  <input id="si-code" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code" maxlength="8" required>
+  <button id="si-go" type="submit">Sign in</button>
+  <div id="si-msg" role="alert"></div>
+</form>
+<header>
+  <div class="row">
+    <select id="game" aria-label="Game"></select>
+  </div>
+  <div class="row">
+    <div class="seg" role="group" aria-label="Mode">
+      <button id="m-paper" class="on">Paper</button><button id="m-live">Live</button>
+    </div>
+    <select id="stake" aria-label="Contracts per tap">
+      <option value="10">10 contracts</option><option value="50">50 contracts</option>
+      <option value="100" selected>100 contracts</option><option value="500">500 contracts</option>
+    </select>
+  </div>
+  <div class="pills">
+    <span class="pill bad" id="p-sync"><b></b><span>clock not synced</span></span>
+    <span class="pill" id="p-net"><b></b><span>0 sent</span></span>
+    <span class="pill" id="p-lock" hidden><b></b><span>screen stays on</span></span>
+    <span class="pill" id="p-paper" hidden><b></b><span></span></span>
+  </div>
+</header>
+
+<main class="teams">
+  <button class="team" id="away" data-btn="score" data-side="away">
+    <span class="side">AWAY</span><span class="code">AWAY</span><span class="what">scored</span>
+  </button>
+  <button class="team" id="home" data-btn="score" data-side="home">
+    <span class="side">HOME</span><span class="code">HOME</span><span class="what">scored</span>
+  </button>
+</main>
+
+<section class="more">
+  <button data-btn="bigplay">Turnover / big play</button>
+  <button data-btn="injury">Injury</button>
+  <button data-btn="review">Flag / review</button>
+  <button data-btn="other">Other</button>
+</section>
+
+<section class="last" id="last"><span class="empty">Tap the moment it happens. Each tap is timed on the phone, so a slow network can't change it.</span></section>
+
+<script>window.COURTSIDE = {"supabaseUrl": "https://qxnozafuvppaykbaacjn.supabase.co", "supabaseKey": "sb_publishable_i_dcYXU9FAq8iHKeUztjzw_vVt3L5fr"};</script>
+<script>
+(() => {
+  const LS = (k, v) => v === undefined
+    ? JSON.parse(localStorage.getItem("cs." + k) || "null")
+    : localStorage.setItem("cs." + k, JSON.stringify(v));
+  const $ = (id) => document.getElementById(id);
+  const clock = () => performance.timeOrigin + performance.now();   // ms on the phone's clock
+  const uid = () => (crypto.randomUUID ? crypto.randomUUID()
+    : Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12));
+  const LABEL = { score: "scored", bigplay: "Turnover / big play", injury: "Injury",
+                  review: "Flag / review", other: "Other" };
+
+  // ---- backend: the home server (same origin), or Supabase when this is the public build.
+  // The public build talks to Supabase's REST endpoints directly: sign-in, a clock, and one table.
+  const CFG = window.COURTSIDE || {};
+  const REMOTE = !!CFG.supabaseUrl;
+  let session = LS("session") || null;      // {access_token, refresh_token, expires_at, email}
+  const sb = {
+    refreshing: null,
+    keep(j, email) {
+      session = { access_token: j.access_token, refresh_token: j.refresh_token,
+                  expires_at: Date.now() + (j.expires_in || 3600) * 1000,
+                  email: (j.user && j.user.email) || email || (session && session.email) || "" };
+      LS("session", session);
+    },
+    drop() { session = null; LS("session", null); showSignIn(""); },
+    async fresh() {           // renew the access token shortly before it runs out; one renewal at a time
+      if (!session || Date.now() < session.expires_at - 60e3) return;
+      if (!sb.refreshing) sb.refreshing = (async () => {
+        try {
+          const r = await sb.call("/auth/v1/token?grant_type=refresh_token",
+            { method: "POST", body: JSON.stringify({ refresh_token: session.refresh_token }) }, false);
+          if (r.ok) sb.keep(await r.json());
+          else if (r.status === 400 || r.status === 401) sb.drop();
+        } catch (e) { /* offline: try again later, taps stay queued */ }
+        sb.refreshing = null;
+      })();
+      await sb.refreshing;
+    },
+    async call(path, opts = {}, auth = true) {
+      if (auth) await sb.fresh();
+      const h = Object.assign({ apikey: CFG.supabaseKey, "Content-Type": "application/json" }, opts.headers || {});
+      if (auth && session) h.Authorization = "Bearer " + session.access_token;
+      return fetch(CFG.supabaseUrl + path, Object.assign({ cache: "no-store" }, opts, { headers: h }));
+    },
+  };
+  async function timeRef() {                // -> {t1, t2}: server clock when it got and answered the call
+    if (!REMOTE) return (await fetch("/api/time", { cache: "no-store" })).json();
+    if (!session) throw new Error("signed out");
+    const r = await sb.call("/rest/v1/rpc/server_time",
+      { method: "POST", body: "{}", headers: { "Content-Profile": "courtside" } });
+    if (!r.ok) throw new Error("time " + r.status);
+    const v = await r.json();
+    return { t1: v, t2: v };
+  }
+  const COLS = ["id", "event", "btn", "side", "team", "ct", "raw", "sync_age", "ref", "n_try"];
+  let denied = false;                       // signed in, but not on the tester list
+  async function sendTaps(batch) {          // -> {acked: [ids], st}
+    if (!REMOTE) {
+      const r = await fetch("/api/taps", { method: "POST", cache: "no-store",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ taps: batch }) });
+      return r.json();
+    }
+    if (!session) throw new Error("signed out");
+    const post = (rows) => sb.call("/rest/v1/taps?on_conflict=id", { method: "POST",
+      headers: { "Content-Profile": "courtside", Prefer: "resolution=ignore-duplicates,return=minimal" },
+      body: JSON.stringify(rows.map((t) => {
+        const o = { off_ms: t.off, rtt_ms: t.rtt };
+        COLS.forEach((k) => { if (t[k] !== undefined) o[k] = t[k]; });
+        return o;
+      })) });
+    let r = await post(batch);
+    if (r.ok) { denied = false; return { acked: batch.map((t) => t.id), st: null }; }
+    if (r.status === 401 || r.status === 403) { denied = r.status === 403; throw new Error("not allowed"); }
+    if (r.status >= 500) throw new Error("server");
+    const acked = [];                       // one bad row must not block the rest: send singly, drop what is refused
+    for (const t of batch) {
+      r = await post([t]);
+      if (r.ok || (r.status >= 400 && r.status < 500 && r.status !== 401 && r.status !== 403)) acked.push(t.id);
+    }
+    return { acked, st: null };
+  }
+
+  let games = LS("games") || [];
+  let game = LS("game") || null;            // {event, league, title, away, home}
+  let queue = LS("queue") || [];            // taps not yet acknowledged
+  let sent = LS("sent") || 0;
+  let last = LS("last") || null;            // the tap shown in the strip
+  let samples = [];                         // clock sync samples this page load
+  let stale = LS("sync") || null;           // best sample from an earlier load
+  let stake = LS("stake") || 100;           // contracts per paper trade
+  let paper = null;                         // last /api/paper answer
+
+  // ---- clock sync: 4-timestamp estimate, keep the lowest round trip of the last 5 min
+  function best() {
+    const cut = clock() - (REMOTE ? 30 : 5) * 60e3;   // arena networks are slow: keep a good sample longer
+    samples = samples.filter((s) => s.at > cut);
+    if (!samples.length) return null;
+    return samples.reduce((a, b) => (b.rtt < a.rtt ? b : a));
+  }
+  async function syncOnce() {
+    try {
+      if (REMOTE) await sb.fresh();
+      const t0 = clock();
+      const j = await timeRef();
+      const t3 = clock();
+      const rtt = (t3 - t0) - (j.t2 - j.t1) * 1000;
+      const off = ((j.t1 * 1000 - t0) + (j.t2 * 1000 - t3)) / 2;   // server minus phone
+      samples.push({ off, rtt, at: t3 });
+      const b = best();
+      LS("sync", { off: b.off, rtt: b.rtt, wall: Date.now() });
+    } catch (e) { /* offline: keep what we have */ }
+    paintPills();
+  }
+
+  // ---- taps
+  function record(btn, side, ev) {
+    const raw = performance.timeOrigin + (ev && ev.timeStamp > 0 ? ev.timeStamp : performance.now());
+    const b = best();
+    const use = b || stale;
+    const tap = {
+      id: uid(), event: game ? game.event : null, btn, side: side || null,
+      team: side && game ? game[side] : null,
+      raw: Math.round(raw),
+      off: use ? Math.round(use.off * 10) / 10 : null,
+      rtt: use ? Math.round(use.rtt * 10) / 10 : null,
+      sync_age: b ? Math.round((raw - b.at) / 1000) : (stale ? -1 : null),   // -1: from an earlier page load
+      ct: use ? Math.round(raw + use.off) / 1000 : null,
+    };
+    if (btn === "score" && !REMOTE) { tap.mode = "paper"; tap.stake = stake; }
+    queue.push(tap); LS("queue", queue);
+    last = { id: tap.id, btn, side: tap.side, team: tap.team, raw: tap.raw, void: false, up: null };
+    LS("last", last);
+    if (navigator.vibrate) navigator.vibrate(12);
+    paintLast(); paintPills(); flush();
+    if (btn === "score" && !REMOTE) [700, 4000, 11000, 31000, 61500].forEach((ms) => setTimeout(pollPaper, ms));
+  }
+  function amend(fields) {      // tag a team or void the last tap; a new row that points at it
+    if (!last) return;
+    queue.push(Object.assign({ id: uid(), event: game ? game.event : null, ref: last.id,
+                               raw: Math.round(clock()) }, fields));
+    LS("queue", queue); flush();
+  }
+
+  let flushing = false;
+  async function flush() {
+    if (flushing || !queue.length) return;
+    flushing = true;
+    const batch = queue.slice(0, 200);
+    batch.forEach((t) => (t.n_try = (t.n_try || 0) + 1));
+    try {
+      const j = await sendTaps(batch);
+      const ok = new Set(j.acked || []);
+      if (last && ok.has(last.id) && last.up === null) {
+        const t = batch.find((x) => x.id === last.id);
+        last.up = t && t.ct && j.st ? Math.round(j.st * 1000 - t.ct * 1000) : -1;
+        LS("last", last); paintLast();
+      }
+      sent += batch.filter((t) => ok.has(t.id) && !t.ref).length;
+      queue = queue.filter((t) => !ok.has(t.id));
+      LS("queue", queue); LS("sent", sent);
+    } catch (e) { /* stays queued */ }
+    flushing = false;
+    paintPills();
+    if (queue.length) setTimeout(flush, 3000);
+  }
+
+  // ---- paper mode: the server simulates the trade against the real book
+  const money = (x) => (x < 0 ? "−$" : "+$") + Math.abs(x).toFixed(2);
+  async function pollPaper() {
+    if (REMOTE) return;
+    try {
+      const r = await fetch("/api/paper?ids=" + (last ? last.id : ""), { cache: "no-store" });
+      paper = await r.json();
+    } catch (e) { return; }
+    paintLast(); paintPills();
+  }
+  function paperLine() {
+    if (!last || last.btn !== "score" || !paper) return null;
+    const t = (paper.trades || []).find((x) => x.id === last.id);
+    if (!t) return null;
+    const el = document.createElement("div"); el.className = "paper";
+    if (t.status === "skipped") { el.textContent = "Paper: no trade (" + t.why + ")"; return el; }
+    if (!t.entry) { el.textContent = "Paper: reading the book…"; return el; }
+    const e = t.entry;
+    let txt = "Paper: bought " + e.n + " " + t.team + " at " + (e.px * 100).toFixed(1) + "¢, " + e.ms + " ms after it reached home";
+    el.textContent = txt;
+    const m = t.marks && (t.marks["30"] || t.marks["10"]);
+    if (m && m.pnl !== undefined) {
+      const which = t.marks["30"] ? "30 s" : "10 s";
+      const s1 = document.createElement("span"); s1.className = m.pnl >= 0 ? "up" : "down";
+      s1.textContent = " " + money(m.pnl);
+      el.append(document.createElement("br"), "Sold at the bid after " + which + ":", s1);
+      if (m.pnl_delay !== undefined) el.append(" · with a 3 s exchange delay: " + money(m.pnl_delay));
+    }
+    return el;
+  }
+
+  // ---- painting
+  function pill(id, cls, text) { const p = $(id); p.className = "pill " + cls; p.lastElementChild.textContent = text; }
+  function paintPills() {
+    const b = best();
+    if (b) pill("p-sync", b.rtt < 400 ? "ok" : "warn", "clock ±" + Math.max(1, Math.round(b.rtt / 2)) + " ms");
+    else if (stale) pill("p-sync", "warn", "clock from last sync");
+    else pill("p-sync", "bad", "clock not synced");
+    const q = queue.filter((t) => !t.ref).length;
+    pill("p-net", denied ? "bad" : q ? "warn" : "ok",
+         denied ? "not on the tester list" : sent + " sent" + (q ? " · " + q + " waiting" : ""));
+    if (paper && paper.n) {
+      $("p-paper").hidden = false;
+      pill("p-paper", paper.pnl >= 0 ? "ok" : "bad", "paper today " + money(paper.pnl) + " · " + paper.n + " trades");
+    }
+  }
+  function paintLast() {
+    const box = $("last");
+    if (!last) return;
+    const d = new Date(last.raw);
+    const hh = d.toLocaleTimeString([], { hour12: false }) + "." + String(d.getMilliseconds()).padStart(3, "0");
+    const name = last.btn === "score" ? (last.team || last.side.toUpperCase()) + " scored" : LABEL[last.btn];
+    const who = last.btn !== "score" && last.team ? " · " + last.team : "";
+    box.innerHTML = "";
+    const what = document.createElement("div");
+    what.className = "what" + (last.void ? " void" : ""); what.textContent = name + who;
+    const when = document.createElement("div");
+    when.className = "when";
+    when.textContent = hh + (last.up === null ? " · sending…" : last.up < 0 ? " · saved" : " · reached home in " + last.up + " ms");
+    const chips = document.createElement("div"); chips.className = "chips";
+    if (last.btn !== "score" && game) {
+      for (const side of ["away", "home"]) {
+        const c = document.createElement("button");
+        c.textContent = game[side]; c.className = last.team === game[side] ? "on" : "";
+        c.onclick = () => { last.team = game[side]; LS("last", last);
+          amend({ btn: "amend", side, team: game[side] }); paintLast(); };
+        chips.appendChild(c);
+      }
+    }
+    const u = document.createElement("button");
+    u.className = "undo"; u.textContent = last.void ? "Undone" : "Undo"; u.disabled = last.void;
+    u.onclick = () => { last.void = true; LS("last", last); amend({ btn: "void" }); paintLast(); };
+    chips.appendChild(u);
+    const pl = paperLine();
+    box.append(what, when, ...(pl ? [pl] : []), chips);
+  }
+  function paintGame() {
+    $("away").querySelector(".code").textContent = game ? game.away : "AWAY";
+    $("home").querySelector(".code").textContent = game ? game.home : "HOME";
+  }
+  function paintGames() {
+    const sel = $("game"); sel.innerHTML = "";
+    const add = (parent, value, text) => { const o = document.createElement("option");
+      o.value = value; o.textContent = text; parent.appendChild(o); return o; };
+    if (!game) add(sel, "", "Pick the game");
+    const leagues = [...new Set(games.map((g) => g.league))];
+    for (const lg of leagues) {
+      const og = document.createElement("optgroup"); og.label = lg;
+      games.filter((g) => g.league === lg).forEach((g) => add(og, g.event, g.away + " at " + g.home));
+      sel.appendChild(og);
+    }
+    if (game && !games.some((g) => g.event === game.event)) add(sel, game.event, game.away + " at " + game.home);
+    add(sel, "__custom", REMOTE ? "Set the game…" : "Another game…");
+    if (REMOTE && session) add(sel, "__signout", "Sign out" + (session.email ? " (" + session.email + ")" : ""));
+    sel.value = game ? game.event : "";
+  }
+  $("game").onchange = (e) => {
+    const v = e.target.value;
+    if (v === "__signout") {
+      sb.call("/auth/v1/logout", { method: "POST" }).catch(() => {});
+      sb.drop(); paintGames(); return;
+    }
+    if (v === "__custom") {
+      const away = (prompt("Away team (short code)") || "").trim().toUpperCase().slice(0, 5);
+      const home = (prompt("Home team (short code)") || "").trim().toUpperCase().slice(0, 5);
+      if (away && home) game = { event: "CUSTOM-" + away + home + "-" + new Date().toISOString().slice(0, 10),
+                                 league: "Other", title: away + " at " + home, away, home };
+    } else if (v) game = games.find((g) => g.event === v) || game;
+    LS("game", game); paintGames(); paintGame();
+  };
+
+  // ---- mode and stake
+  $("stake").value = String(stake);
+  $("stake").onchange = (e) => { stake = parseInt(e.target.value, 10); LS("stake", stake); };
+  $("m-live").onclick = () => {
+    const box = $("last"); const n = document.createElement("div"); n.className = "paper";
+    n.textContent = "Live isn't built yet. Paper uses the real order book at the moment your tap reaches home, and sends no order.";
+    box.prepend(n); setTimeout(() => n.remove(), 6000);
+  };
+
+  // ---- buttons: act on pointerdown, never wait for click
+  document.querySelectorAll("[data-btn]").forEach((el) => {
+    el.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault();
+      el.classList.add("hit"); setTimeout(() => el.classList.remove("hit"), 110);
+      record(el.dataset.btn, el.dataset.side, ev);
+    });
+    el.addEventListener("contextmenu", (ev) => ev.preventDefault());
+  });
+
+  // ---- screen wake lock (needs https)
+  let wl = null;
+  async function wake() {
+    if (!("wakeLock" in navigator) || wl) return;
+    try { wl = await navigator.wakeLock.request("screen"); $("p-lock").hidden = false; $("p-lock").className = "pill ok";
+          wl.addEventListener("release", () => { wl = null; $("p-lock").hidden = true; }); } catch (e) {}
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { wake(); syncOnce(); flush(); } });
+  document.addEventListener("pointerdown", wake, { once: true });
+
+  // ---- sign-in (public build only): the email Jackson invited, and the one-time code he sent
+  function showSignIn(msg) {
+    $("signin").hidden = false; $("si-msg").textContent = msg || "";
+  }
+  if (REMOTE) {
+    document.querySelector(".seg").parentElement.hidden = true;      // Paper needs the home server
+    const frag = new URLSearchParams(location.hash.slice(1));        // arriving from a sign-in link
+    if (frag.get("access_token") && frag.get("refresh_token")) {
+      sb.keep({ access_token: frag.get("access_token"), refresh_token: frag.get("refresh_token"),
+                expires_in: parseInt(frag.get("expires_in") || "3600", 10) });
+      history.replaceState(null, "", location.pathname);
+    } else if (frag.get("error_description")) {
+      history.replaceState(null, "", location.pathname);
+      showSignIn(frag.get("error_description").replace(/\+/g, " ") + ". Ask for a new code.");
+    }
+    if (!session) showSignIn($("si-msg").textContent);
+    $("signin").onsubmit = async (e) => {
+      e.preventDefault();
+      const email = $("si-email").value.trim().toLowerCase(), token = $("si-code").value.replace(/\D/g, "");
+      if (!email || token.length < 6) return showSignIn("Enter your email and the 6-digit code.");
+      $("si-go").disabled = true;
+      try {
+        const r = await sb.call("/auth/v1/verify", { method: "POST",
+          body: JSON.stringify({ type: "email", email, token }) }, false);
+        const j = await r.json();
+        if (r.ok && j.access_token) {
+          sb.keep(j, email); $("signin").hidden = true; paintGames();
+          for (let i = 0; i < 3; i++) await syncOnce();
+          flush();
+        } else showSignIn("That code didn't work. Codes last an hour and work once.");
+      } catch (err) { showSignIn("No connection. Try again."); }
+      $("si-go").disabled = false;
+    };
+  }
+
+  // ---- start
+  paintGames(); paintGame(); paintLast(); paintPills();
+  if (!REMOTE) fetch("/api/games").then((r) => r.json()).then((j) => {
+    if (j.games && j.games.length) { games = j.games; LS("games", games); paintGames(); }
+  }).catch(() => {});
+  (async () => { for (let i = 0; i < 5; i++) { await syncOnce(); await new Promise((r) => setTimeout(r, 300)); } })();
+  setInterval(syncOnce, 10000);
+  setInterval(flush, 5000);
+  setInterval(pollPaper, 20000); pollPaper();
+  wake(); flush();
+  if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("sw.js").catch(() => {});
+})();
+</script>
+</body>
+</html>
