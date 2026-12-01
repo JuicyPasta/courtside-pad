@@ -5,75 +5,125 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#0b0d10">
+<meta name="theme-color" content="#0a0c0f">
 <title>Courtside pad</title>
 <style>
   :root {
-    --bg: #0b0d10; --panel: #151a20; --line: #2a323c; --text: #eef1f4; --dim: #93a0ad;
-    --away: #2f6fed; --home: #e8590c; --ok: #37b26c; --warn: #e0a100; --bad: #e5484d;
+    --bg: #0a0c0f; --panel: #12161b; --panel2: #171c23; --line: #232a33; --text: #f2f4f7; --dim: #8b97a5;
+    --away: #2f6fed; --home: #e8590c; --up: #2fbf71; --down: #ff5c5c; --warn: #e0a100;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   [hidden] { display: none !important; }
   html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text);
     font: 16px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
-  body { display: grid; grid-template-rows: auto 1fr auto auto; height: 100dvh; gap: 10px;
+  /* a column, so the team buttons take the spare height whichever rows the build shows */
+  body { display: flex; flex-direction: column; height: 100dvh; gap: 8px;
+    max-width: 560px; margin: 0 auto;
     padding: calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 10px)
-             calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 10px); }
+             calc(env(safe-area-inset-bottom) + 8px) calc(env(safe-area-inset-left) + 10px); }
+  button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+  .num { font-variant-numeric: tabular-nums; }
+  .up { color: var(--up); } .down { color: var(--down); } .dim { color: var(--dim); }
 
-  header { display: grid; gap: 8px; }
-  .row { display: flex; gap: 8px; align-items: center; }
+  /* header */
+  header { display: flex; gap: 8px; align-items: center; }
   select { flex: 1; min-width: 0; appearance: none; background: var(--panel); color: var(--text);
-    border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: inherit; font-weight: 600; }
-  .seg { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-  .seg button { background: var(--panel); color: var(--dim); padding: 9px 16px; font-weight: 600;
-    touch-action: manipulation; }
+    border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font: inherit; font-weight: 650; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--panel); }
+  .seg button { padding: 10px 12px; font-weight: 650; font-size: 14px; color: var(--dim); }
   .seg button.on { background: var(--text); color: var(--bg); }
-  #stake { flex: 1; font-weight: 500; }
-  #signin { position: fixed; inset: 0; z-index: 5; background: var(--bg); display: grid; align-content: center;
+  .icon { width: 42px; height: 42px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line);
+    display: grid; place-items: center; }
+  .icon svg { width: 20px; height: 20px; stroke: var(--text); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* balance */
+  #bal { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: end; text-align: left;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px 10px; width: 100%; }
+  #bal .label { grid-column: 1 / -1; font-size: 11px; letter-spacing: .1em; color: var(--dim); }
+  #equity { font-size: clamp(34px, 10.5vw, 46px); font-weight: 800; letter-spacing: -.02em; line-height: 1; }
+  #delta { font-size: 14px; font-weight: 650; padding-bottom: 4px; text-align: right; }
+  #sub { grid-column: 1 / -1; font-size: 12.5px; color: var(--dim); }
+  #spark { grid-column: 1 / -1; width: 100%; height: 46px; margin-top: 4px; display: block; }
+
+  /* score line */
+  #score { display: flex; justify-content: center; align-items: baseline; gap: 10px; font-size: 14px; color: var(--dim); min-height: 20px; }
+  #score b { color: var(--text); font-size: 17px; }
+  #banner { text-align: center; font-size: 13px; color: var(--warn); }
+
+  /* the two teams */
+  .teams { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-height: 0; flex: 1; }
+  .team { border-radius: 20px; display: grid; place-content: center; gap: 1px; text-align: center; color: #fff;
+    touch-action: none; transition: filter .25s ease-out, transform .08s; position: relative; overflow: hidden; }
+  .team .side { font-size: 11px; letter-spacing: .14em; opacity: .75; }
+  .team .code { font-size: clamp(34px, 12vw, 60px); font-weight: 800; letter-spacing: .01em; line-height: 1.05; }
+  .team .px { font-size: clamp(22px, 7vw, 30px); font-weight: 750; line-height: 1.1; }
+  .team .what { font-size: 13px; opacity: .85; margin-top: 2px; }
+  #away { background: linear-gradient(160deg, #3f7cf3, #2459cf); } #home { background: linear-gradient(160deg, #f26a1b, #cf4d06); }
+  .hit { filter: brightness(1.9) saturate(.5); transition: none !important; transform: scale(.985); }
+  body.locked .team, body.locked .notes button[data-btn] { filter: grayscale(.85) brightness(.55); }
+
+  /* open positions */
+  #positions { display: grid; gap: 6px; max-height: 26dvh; overflow-y: auto; }
+  .pos { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 8px 8px 12px; }
+  .pos .t { font-weight: 650; font-size: 14.5px; } .pos .s { font-size: 12px; color: var(--dim); }
+  .pos .pl { font-weight: 750; font-size: 15px; text-align: right; }
+  .pos button { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 650; background: var(--panel2); }
+
+  /* note buttons + lock */
+  .notes { display: grid; grid-template-columns: repeat(4, 1fr) auto; gap: 6px; }
+  .notes button { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 4px;
+    font-weight: 600; font-size: 13px; touch-action: none; transition: filter .25s ease-out; }
+  #lock { width: 46px; touch-action: manipulation; }
+  body.locked #lock { background: var(--text); } body.locked #lock svg { stroke: var(--bg); }
+  #lock svg { width: 18px; height: 18px; stroke: var(--text); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+
+  /* last tap + status */
+  .last { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px;
+    display: grid; gap: 6px; min-height: 62px; align-content: center; }
+  .last .what { font-weight: 700; } .last .when, .last .fill { color: var(--dim); font-size: 12.5px; }
+  .chips { display: flex; gap: 6px; }
+  .chips button { border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-size: 13px; }
+  .chips button.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .chips .undo { margin-left: auto; color: var(--down); border-color: #5a2b2e; }
+  .void { text-decoration: line-through; opacity: .5; }
+  .empty { color: var(--dim); font-size: 13.5px; }
+  .pills { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
+  .pill { font-size: 11.5px; padding: 3px 8px; border-radius: 999px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .pill b { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 5px; background: var(--dim); vertical-align: 1px; }
+  .pill.ok b { background: var(--up); } .pill.warn b { background: var(--warn); } .pill.bad b { background: var(--down); }
+
+  /* sheets */
+  #shade { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 8; }
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 9; max-width: 560px; margin: 0 auto; max-height: 88dvh; overflow-y: auto;
+    background: var(--panel); border: 1px solid var(--line); border-bottom: 0; border-radius: 20px 20px 0 0;
+    padding: 8px 16px calc(env(safe-area-inset-bottom) + 18px); -webkit-user-select: text; user-select: text; }
+  .sheet .grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 4px auto 12px; }
+  .sheet h2 { font-size: 18px; margin: 0 0 10px; } .sheet h3 { font-size: 12px; letter-spacing: .1em; color: var(--dim); margin: 18px 0 8px; font-weight: 600; }
+  .sheet p { color: var(--dim); font-size: 13.5px; margin: 8px 0; }
+  .opts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .opts button { border: 1px solid var(--line); border-radius: 10px; padding: 9px 13px; font-weight: 600; font-size: 14px; background: var(--panel2); }
+  .opts button.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 4px; }
+  .stats div { background: var(--panel2); border-radius: 12px; padding: 9px 10px; }
+  .stats small { display: block; color: var(--dim); font-size: 11.5px; } .stats b { font-size: 16px; }
+  #chart { width: 100%; height: 170px; display: block; }
+  .tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .tr .s { grid-column: 1 / -1; color: var(--dim); font-size: 12px; }
+  .danger { color: var(--down); border: 1px solid #5a2b2e; border-radius: 10px; padding: 10px 14px; font-weight: 650; margin-top: 6px; }
+  .done { display: block; width: 100%; margin-top: 16px; background: var(--text); color: var(--bg); border-radius: 12px; padding: 13px; font-weight: 700; }
+
+  /* sign-in (public build) */
+  #signin { position: fixed; inset: 0; z-index: 12; background: var(--bg); display: grid; align-content: center;
     gap: 12px; padding: 28px; -webkit-user-select: text; user-select: text; }
-  #signin[hidden] { display: none; }
   #signin h1 { margin: 0 0 8px; font-size: 28px; } #signin p { margin: 0 0 6px; color: var(--dim); }
   #signin input { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px;
     padding: 14px 12px; font: inherit; font-size: 17px; }
-  #signin button { background: var(--text); color: var(--bg); border-radius: 10px; padding: 14px; font-weight: 700;
-    touch-action: manipulation; }
+  #signin button { background: var(--text); color: var(--bg); border-radius: 10px; padding: 14px; font-weight: 700; }
   #si-in, #si-out, #si-codebox { display: grid; gap: 12px; }
   #signin button.quiet { background: transparent; color: var(--dim); font-weight: 500; padding: 6px; }
   #si-msg { color: var(--warn); min-height: 1.3em; font-size: 14px; }
-  .paper { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--dim); }
-  .paper .up { color: var(--ok); font-weight: 700; } .paper .down { color: var(--bad); font-weight: 700; }
-  .pills { display: flex; gap: 6px; flex-wrap: wrap; }
-  .pill { font-size: 12px; padding: 4px 9px; border-radius: 999px; background: var(--panel);
-    border: 1px solid var(--line); color: var(--dim); font-variant-numeric: tabular-nums; }
-  .pill b { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px;
-    background: var(--dim); vertical-align: 1px; }
-  .pill.ok b { background: var(--ok); } .pill.warn b { background: var(--warn); } .pill.bad b { background: var(--bad); }
-
-  button { font: inherit; color: #fff; border: 0; touch-action: none; cursor: pointer; }
-  .teams { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-height: 0; }
-  .team { border-radius: 18px; display: grid; place-content: center; gap: 2px; text-align: center;
-    transition: filter .25s ease-out, transform .08s; }
-  .team .code { font-size: clamp(34px, 12vw, 64px); font-weight: 800; letter-spacing: .02em; line-height: 1; }
-  .team .what { font-size: 15px; opacity: .85; }
-  .team .side { font-size: 11px; letter-spacing: .12em; opacity: .7; margin-bottom: 6px; }
-  #away { background: var(--away); } #home { background: var(--home); }
-  .more { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .more button { background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
-    padding: 16px 8px; font-weight: 600; font-size: 15px; transition: filter .25s ease-out; }
-  .hit { filter: brightness(2.1) saturate(.4); transition: none !important; transform: scale(.985); }
-
-  .last { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px;
-    display: grid; gap: 8px; min-height: 76px; }
-  .last .what { font-weight: 700; }
-  .last .when { color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; }
-  .chips { display: flex; gap: 6px; }
-  .chips button { background: transparent; border: 1px solid var(--line); border-radius: 999px;
-    padding: 7px 12px; font-size: 13px; color: var(--text); touch-action: manipulation; }
-  .chips button.on { background: var(--text); color: var(--bg); border-color: var(--text); }
-  .chips .undo { margin-left: auto; color: var(--bad); border-color: #5a2b2e; }
-  .void { text-decoration: line-through; opacity: .5; }
-  .empty { color: var(--dim); font-size: 14px; align-self: center; }
 </style>
 </head>
 <body>
@@ -94,44 +144,107 @@
   </div>
   <div id="si-msg" role="alert"></div>
 </form>
+
 <header>
-  <div class="row">
-    <select id="game" aria-label="Game"></select>
+  <select id="game" aria-label="Game"></select>
+  <div class="seg trade" role="group" aria-label="Mode">
+    <button id="m-paper" class="on">Paper</button><button id="m-live">Live</button>
   </div>
-  <div class="row">
-    <div class="seg" role="group" aria-label="Mode">
-      <button id="m-paper" class="on">Paper</button><button id="m-live">Live</button>
-    </div>
-    <select id="stake" aria-label="Contracts per tap">
-      <option value="10">10 contracts</option><option value="50">50 contracts</option>
-      <option value="100" selected>100 contracts</option><option value="500">500 contracts</option>
-    </select>
-  </div>
+  <button class="icon trade" id="gear" aria-label="Settings">
+    <svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+  </button>
+</header>
+
+<button id="bal" class="trade" aria-label="Balance, open the activity">
+  <span class="label">PAPER BALANCE</span>
+  <span id="equity" class="num">$—</span><span id="delta" class="num"></span>
+  <span id="sub" class="num"></span>
+  <svg id="spark" viewBox="0 0 300 46" preserveAspectRatio="none"></svg>
+</button>
+
+<div>
+  <div id="score" class="num"></div>
+  <div id="banner" hidden></div>
+</div>
+
+<main class="teams">
+  <button class="team" id="away" data-btn="score" data-side="away">
+    <span class="side">AWAY</span><span class="code">AWAY</span><span class="px num trade"></span><span class="what"></span>
+  </button>
+  <button class="team" id="home" data-btn="score" data-side="home">
+    <span class="side">HOME</span><span class="code">HOME</span><span class="px num trade"></span><span class="what"></span>
+  </button>
+</main>
+
+<section id="positions" class="trade"></section>
+
+<section class="notes">
+  <button data-btn="bigplay">Turnover</button>
+  <button data-btn="injury">Injury</button>
+  <button data-btn="review">Flag</button>
+  <button data-btn="other">Other</button>
+  <button id="lock" aria-label="Lock the buttons">
+    <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+  </button>
+</section>
+
+<section>
+  <div class="last" id="last"><span class="empty">Pick the game, then tap the moment it happens.</span></div>
   <div class="pills">
     <span class="pill bad" id="p-sync"><b></b><span>clock not synced</span></span>
     <span class="pill" id="p-net"><b></b><span>0 sent</span></span>
     <span class="pill" id="p-lock" hidden><b></b><span>screen stays on</span></span>
-    <span class="pill" id="p-paper" hidden><b></b><span></span></span>
   </div>
-</header>
-
-<main class="teams">
-  <button class="team" id="away" data-btn="score" data-side="away">
-    <span class="side">AWAY</span><span class="code">AWAY</span><span class="what">scored</span>
-  </button>
-  <button class="team" id="home" data-btn="score" data-side="home">
-    <span class="side">HOME</span><span class="code">HOME</span><span class="what">scored</span>
-  </button>
-</main>
-
-<section class="more">
-  <button data-btn="bigplay">Turnover / big play</button>
-  <button data-btn="injury">Injury</button>
-  <button data-btn="review">Flag / review</button>
-  <button data-btn="other">Other</button>
 </section>
 
-<section class="last" id="last"><span class="empty">Pick the game first, then tap the moment it happens. Each tap is timed on the phone, so a slow network can't change it.</span></section>
+<div id="shade" hidden></div>
+<section class="sheet" id="sheet-activity" hidden>
+  <div class="grab"></div>
+  <h2>Paper balance</h2>
+  <div class="opts" id="range"><button data-r="today" class="on">Today</button><button data-r="all">All time</button></div>
+  <svg id="chart" viewBox="0 0 320 170" preserveAspectRatio="none"></svg>
+  <div class="stats">
+    <div><small>Balance</small><b id="st-eq" class="num"></b></div>
+    <div><small>Today</small><b id="st-day" class="num"></b></div>
+    <div><small>All time</small><b id="st-all" class="num"></b></div>
+    <div><small>Cash</small><b id="st-cash" class="num"></b></div>
+    <div><small>Trades</small><b id="st-n" class="num"></b></div>
+    <div><small>Winners</small><b id="st-win" class="num"></b></div>
+  </div>
+  <p>Paper money against the real order book. In a simulation nobody else takes the price first, so a real account would do worse than this.</p>
+  <h3>TRADES</h3>
+  <div id="trades"></div>
+  <button class="done" data-close>Done</button>
+</section>
+
+<section class="sheet" id="sheet-settings" hidden>
+  <div class="grab"></div>
+  <h2>What a tap does</h2>
+  <p>A tap on a team buys that team to win, at the real price that instant.</p>
+  <h3>HOW MANY CONTRACTS</h3>
+  <div class="opts" data-cfg="stake"><button data-v="10">10</button><button data-v="25">25</button><button data-v="50">50</button><button data-v="100">100</button><button data-v="250">250</button><button data-v="500">500</button></div>
+  <h3>THEN</h3>
+  <div class="opts" data-cfg="exit"><button data-v="timer">Sell after a time</button><button data-v="hold">Hold until I sell</button><button data-v="end">Hold to the final score</button></div>
+  <div class="opts" data-cfg="hold_s" id="hold-opts" style="margin-top:8px"><button data-v="10">10 s</button><button data-v="30">30 s</button><button data-v="60">1 min</button><button data-v="120">2 min</button><button data-v="300">5 min</button></div>
+  <h3>PAY AT MOST THIS MUCH OVER THE BEST PRICE</h3>
+  <div class="opts" data-cfg="slip_c"><button data-v="0">0¢</button><button data-v="1">1¢</button><button data-v="2">2¢</button><button data-v="5">5¢</button></div>
+  <h3>STOP FOR THE DAY AFTER LOSING</h3>
+  <div class="opts" data-cfg="loss_limit"><button data-v="25">$25</button><button data-v="50">$50</button><button data-v="100">$100</button><button data-v="250">$250</button></div>
+  <h3>MOST AT RISK AT ONCE</h3>
+  <div class="opts" data-cfg="exposure_cap"><button data-v="100">$100</button><button data-v="250">$250</button><button data-v="500">$500</button><button data-v="1000">$1,000</button></div>
+  <p>A trade with no edge costs about 4¢ a contract: 1¢ of spread plus the fee, both ways.</p>
+  <h3>PAPER MONEY</h3>
+  <button class="danger" id="reset">Start over with $1,000</button>
+  <button class="done" data-close>Done</button>
+</section>
+
+<section class="sheet" id="sheet-live" hidden>
+  <div class="grab"></div>
+  <h2>Live mode</h2>
+  <p>Live will place real orders in your own Kalshi account from your Mac, with the same settings. It is not built yet.</p>
+  <p>Paper uses the real order book at the moment your tap reaches home, and sends no order.</p>
+  <button class="done" data-close>Done</button>
+</section>
 
 <script>
 // sb-auth.js: sign-in for any static page on the shared Supabase project (Projects/ACCOUNTS.md).
@@ -254,17 +367,17 @@ window.SB = (() => {
   const clock = () => performance.timeOrigin + performance.now();   // ms on the phone's clock
   const uid = () => (crypto.randomUUID ? crypto.randomUUID()
     : Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12));
-  const LABEL = { score: "scored", bigplay: "Turnover / big play", injury: "Injury",
-                  review: "Flag / review", other: "Other" };
+  const LABEL = { score: "scored", bigplay: "Turnover / big play", injury: "Injury", review: "Flag / review", other: "Other" };
+  const money = (x, sign) => (x < 0 ? "−$" : sign ? "+$" : "$") + Math.abs(x).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const cents = (p) => (p * 100).toFixed(Math.abs(p * 100 - Math.round(p * 100)) > 0.04 ? 1 : 0) + "¢";
+  const nogame = () => "NOGAME-" + new Date().toISOString().slice(0, 10);
 
   // ---- backend: the home server (same origin), or Supabase when this is the public build.
-  // The public build talks to Supabase's REST endpoints directly: sign-in, a clock, and one table.
+  // Trading (prices, Paper, Live) exists only on the home server: Kalshi refuses requests from browsers.
   const CFG = window.COURTSIDE || {};
   const REMOTE = !!CFG.supabaseUrl;
-  // Sign-in, token renewal and calls come from the shared module (Projects/Supabase/web/sb-auth.js),
-  // which build_public.py puts in front of this script.
-  const SB = window.SB;
-  let member = null;                        // null: not checked yet; false: signed in but not on the tester list
+  const SB = window.SB;                     // Projects/Supabase/web/sb-auth.js, inlined by build_public.py
+  let member = null;                        // public build: false = signed in but not on the tester list
   async function timeRef() {                // -> {t1, t2}: server clock when it got and answered the call
     if (!REMOTE) return (await fetch("/api/time", { cache: "no-store" })).json();
     if (!SB.session) throw new Error("signed out");
@@ -272,8 +385,8 @@ window.SB = (() => {
     return { t1: v, t2: v };
   }
   const COLS = ["id", "event", "btn", "side", "team", "ct", "raw", "sync_age", "ref", "n_try"];
-  let denied = false;                       // signed in, but not on the tester list
-  async function sendTaps(batch) {          // -> {acked: [ids], st}
+  let denied = false;
+  async function sendTaps(batch) {          // -> {acked: [ids], refusedIds, st}
     if (!REMOTE) {
       const r = await fetch("/api/taps", { method: "POST", cache: "no-store",
         headers: { "Content-Type": "application/json" }, body: JSON.stringify({ taps: batch }) });
@@ -306,14 +419,15 @@ window.SB = (() => {
   let sent = LS("sent") || 0;
   let refused = LS("refused") || 0;         // taps the server would not take (shown, never hidden)
   let last = LS("last") || null;            // the tap shown in the strip
+  let locked = !!LS("locked");
   let samples = [];                         // clock sync samples this page load
   let stale = LS("sync") || null;           // best sample from an earlier load
-  let stake = LS("stake") || 100;           // contracts per paper trade
-  let paper = null;                         // last /api/paper answer
+  let S = null;                             // the home server's trading state (/api/state)
+  let range = "today";
 
-  // ---- clock sync: 4-timestamp estimate, keep the lowest round trip of the last 5 min
+  // ---- clock sync: keep the lowest round trip of the last few minutes
   function best() {
-    const cut = clock() - (REMOTE ? 30 : 5) * 60e3;   // arena networks are slow: keep a good sample longer
+    const cut = clock() - (REMOTE ? 30 : 5) * 60e3;
     samples = samples.filter((s) => s.at > cut);
     if (!samples.length) return null;
     return samples.reduce((a, b) => (b.rtt < a.rtt ? b : a));
@@ -339,7 +453,7 @@ window.SB = (() => {
     const b = best();
     const use = b || stale;
     const tap = {
-      id: uid(), event: game ? game.event : "NOGAME-" + new Date().toISOString().slice(0, 10), btn, side: side || null,
+      id: uid(), event: game ? game.event : nogame(), btn, side: side || null,
       team: side && game ? game[side] : null,
       raw: Math.round(raw),
       off: use ? Math.round(use.off * 10) / 10 : null,
@@ -347,21 +461,20 @@ window.SB = (() => {
       sync_age: b ? Math.round((raw - b.at) / 1000) : (stale ? -1 : null),   // -1: from an earlier page load
       ct: use ? Math.round(raw + use.off) / 1000 : null,
     };
-    if (btn === "score" && !REMOTE) { tap.mode = "paper"; tap.stake = stake; }
+    if (btn === "score" && !REMOTE) { tap.mode = "paper"; tap.stake = S ? S.config.stake : 100; }
     queue.push(tap); LS("queue", queue);
     last = { id: tap.id, btn, side: tap.side, team: tap.team, raw: tap.raw, void: false, up: null };
     LS("last", last);
     if (navigator.vibrate) navigator.vibrate(12);
     paintLast(); paintPills(); flush();
-    if (btn === "score" && !REMOTE) [700, 4000, 11000, 31000, 61500].forEach((ms) => setTimeout(pollPaper, ms));
+    if (btn === "score" && !REMOTE) [250, 700, 1500].forEach((ms) => setTimeout(pollState, ms));
   }
   function amend(fields) {      // tag a team or void the last tap; a new row that points at it
     if (!last) return;
-    queue.push(Object.assign({ id: uid(), event: game ? game.event : "NOGAME-" + new Date().toISOString().slice(0, 10), ref: last.id,
+    queue.push(Object.assign({ id: uid(), event: game ? game.event : nogame(), ref: last.id,
                                raw: Math.round(clock()) }, fields));
     LS("queue", queue); flush();
   }
-
   let flushing = false;
   async function flush() {
     if (flushing || !queue.length) return;
@@ -386,36 +499,56 @@ window.SB = (() => {
     if (queue.length) setTimeout(flush, 3000);
   }
 
-  // ---- paper mode: the server simulates the trade against the real book
-  const money = (x) => (x < 0 ? "−$" : "+$") + Math.abs(x).toFixed(2);
-  async function pollPaper() {
+  // ---- trading state from the home server
+  async function pollState() {
     if (REMOTE) return;
     try {
-      const r = await fetch("/api/paper?ids=" + (last ? last.id : ""), { cache: "no-store" });
-      paper = await r.json();
+      const r = await fetch("/api/state?event=" + encodeURIComponent(game ? game.event : ""), { cache: "no-store" });
+      S = await r.json();
     } catch (e) { return; }
-    paintLast(); paintPills();
+    paintTrade(); paintLast();
   }
-  function paperLine() {
-    if (!last || last.btn !== "score" || !paper) return null;
-    const t = (paper.trades || []).find((x) => x.id === last.id);
-    if (!t) return null;
-    const el = document.createElement("div"); el.className = "paper";
-    if (t.status === "skipped") { el.textContent = "Paper: no trade (" + t.why + ")"; return el; }
-    if (!t.entry) { el.textContent = "Paper: reading the book…"; return el; }
-    const e = t.entry;
-    let txt = "Paper: bought " + e.n + " " + t.team + " at " + (e.px * 100).toFixed(1) + "¢, " + e.ms + " ms after it reached home";
-    el.textContent = txt;
-    const m = t.marks && (t.marks["30"] || t.marks["10"]);
-    if (m && m.pnl !== undefined) {
-      const which = t.marks["30"] ? "30 s" : "10 s";
-      const s1 = document.createElement("span"); s1.className = m.pnl >= 0 ? "up" : "down";
-      s1.textContent = " " + money(m.pnl);
-      el.append(document.createElement("br"), "Sold at the bid after " + which + ":", s1);
-      if (m.pnl_delay !== undefined) el.append(" · with a 3 s exchange delay: " + money(m.pnl_delay));
+  async function post(path, body) {
+    try {
+      const r = await fetch(path, { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(Object.assign({ event: game ? game.event : "" }, body)) });
+      S = await r.json(); paintTrade(); paintLast(); paintSheets();
+    } catch (e) {}
+  }
+
+  // ---- drawing the balance line (a step line: the balance holds until the next change)
+  function line(svg, pts, w, h, pad) {
+    if (pts.length < 2) { svg.innerHTML = ""; return; }
+    const t0 = pts[0][0], t1 = pts[pts.length - 1][0], vs = pts.map((p) => p[1]);
+    let lo = Math.min(...vs), hi = Math.max(...vs);
+    if (hi - lo < 1) { const m = (hi + lo) / 2; lo = m - 0.5; hi = m + 0.5; }
+    const x = (t) => pad + (w - 2 * pad) * (t1 === t0 ? 1 : (t - t0) / (t1 - t0));
+    const y = (v) => pad + (h - 2 * pad) * (1 - (v - lo) / (hi - lo));
+    let d = "";
+    pts.forEach((p, i) => {
+      d += (i ? "L" : "M") + x(p[0]).toFixed(1) + " " + y(p[1]).toFixed(1);
+      if (i < pts.length - 1) d += "L" + x(pts[i + 1][0]).toFixed(1) + " " + y(p[1]).toFixed(1);
+    });
+    const up = vs[vs.length - 1] >= vs[0], col = up ? "var(--up)" : "var(--down)";
+    const base = y(vs[0]).toFixed(1);
+    svg.innerHTML =
+      '<defs><linearGradient id="g' + svg.id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + col + '" stop-opacity=".28"/><stop offset="1" stop-color="' + col + '" stop-opacity="0"/></linearGradient></defs>' +
+      '<path d="' + d + "L" + (w - pad) + " " + (h - pad) + "L" + pad + " " + (h - pad) + 'Z" fill="url(#g' + svg.id + ')"/>' +
+      '<path d="M' + pad + " " + base + "L" + (w - pad) + " " + base + '" stroke="var(--line)" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>' +
+      '<path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>';
+  }
+  function curve(which) {
+    if (!S) return [];
+    let pts = S.curve;
+    if (which === "today") {
+      const d = new Date(); d.setHours(0, 0, 0, 0); const t = d.getTime() / 1000;
+      pts = pts.filter((p) => p[0] >= t);
+      pts = [[pts.length ? pts[0][0] : S.t - 60, S.day_start]].concat(pts);
     }
-    return el;
+    return pts.concat([[S.t, S.equity]]);
   }
+  const feeOut = (p) => Math.ceil(0.07 * p.n * (p.bid || 0) * (1 - (p.bid || 0)) * 100 - 1e-9) / 100;
+  const plOpen = (p) => p.n * ((p.bid || 0) - p.px) - p.fee_in - feeOut(p);
 
   // ---- painting
   function pill(id, cls, text) { const p = $(id); p.className = "pill " + cls; p.lastElementChild.textContent = text; }
@@ -428,9 +561,77 @@ window.SB = (() => {
     pill("p-net", denied || refused ? "bad" : q ? "warn" : "ok",
          denied ? "not on the tester list"
                 : sent + " sent" + (q ? " · " + q + " waiting" : "") + (refused ? " · " + refused + " refused" : ""));
-    if (paper && paper.n) {
-      $("p-paper").hidden = false;
-      pill("p-paper", paper.pnl >= 0 ? "ok" : "bad", "paper today " + money(paper.pnl) + " · " + paper.n + " trades");
+  }
+  function paintTrade() {
+    if (REMOTE || !S) return;
+    const day = S.equity - S.day_start;
+    $("equity").textContent = money(S.equity);
+    $("delta").textContent = (day >= 0 ? "▲ " : "▼ ") + money(Math.abs(day)) + " today";
+    $("delta").className = "num " + (day >= 0 ? "up" : "down");
+    const atRisk = S.positions.reduce((a, p) => a + p.n * p.px, 0);
+    $("sub").textContent = "cash " + money(S.cash) + (S.positions.length ? " · " + money(atRisk) + " in " + S.positions.length + " open" : "") + " · " + S.n_trades + (S.n_trades === 1 ? " trade" : " trades");
+    line($("spark"), curve("today"), 300, 46, 2);
+    for (const side of ["away", "home"]) {          // the live price on each button
+      const el = $(side), q = game && S.quote ? S.quote[game[side]] : null, n = S.config.stake;
+      el.querySelector(".px").textContent = q && q.ask != null ? cents(q.ask) : "—";
+      el.querySelector(".what").textContent = q && q.ask != null ? "buy " + n + " · " + money(n * q.ask).replace(/\.00$/, "") : (game ? "no offers" : "");
+    }
+    const lv = S.live, sc = $("score");
+    if (game && lv && lv.status && lv.status !== "scheduled") {
+      sc.innerHTML = "";
+      const mid = document.createElement("b"); mid.textContent = game.away + " " + lv.away + " – " + lv.home + " " + game.home;
+      const letter = lv.period_type === "quarter" ? "Q" : lv.period_type === "half" ? "H" : "P";
+      const per = lv.over ? "Final" : (lv.period ? letter + lv.period : "") + (lv.clock ? " · " + lv.clock : "");
+      sc.append(mid, " ", per);
+    } else sc.textContent = game ? (lv && lv.status === "scheduled" ? "Not started" : "") : "";
+    $("banner").hidden = !S.blocked; $("banner").textContent = S.blocked ? "No new trades: " + S.blocked : "";
+    const box = $("positions"); box.innerHTML = "";
+    S.positions.forEach((p) => {
+      const row = document.createElement("div"); row.className = "pos";
+      const pl = plOpen(p);
+      const a = document.createElement("div"), t = document.createElement("div"), s = document.createElement("div");
+      t.className = "t"; s.className = "s num";
+      t.textContent = p.team + " · " + p.n + " at " + cents(p.px);
+      s.textContent = "now " + cents(p.bid || 0) + " · " + (p.exit === "timer" ? "sells in " + Math.max(0, Math.round(p.due - S.t)) + " s" : p.exit === "hold" ? "holding" : "to the final score");
+      a.append(t, s);
+      const b = document.createElement("div"); b.className = "pl num " + (pl >= 0 ? "up" : "down"); b.textContent = money(pl, true);
+      const c = document.createElement("button"); c.textContent = "Sell"; c.onclick = () => post("/api/close", { id: p.id });
+      row.append(a, b, c); box.appendChild(row);
+    });
+  }
+  function paintSheets() {
+    if (REMOTE || !S) return;
+    if (!$("sheet-activity").hidden) {
+      line($("chart"), curve(range), 320, 170, 6);
+      const all = S.equity - S.start, day = S.equity - S.day_start;
+      const real = S.trades.filter((t) => t.why !== "refused");
+      $("st-eq").textContent = money(S.equity);
+      $("st-day").textContent = money(day, true); $("st-day").className = "num " + (day >= 0 ? "up" : "down");
+      $("st-all").textContent = money(all, true); $("st-all").className = "num " + (all >= 0 ? "up" : "down");
+      $("st-cash").textContent = money(S.cash); $("st-n").textContent = S.n_trades;
+      $("st-win").textContent = real.length ? real.filter((t) => t.pnl > 0).length + " of " + real.length : "—";
+      const box = $("trades"); box.innerHTML = "";
+      if (!S.trades.length) { const p = document.createElement("p"); p.textContent = "No trades yet."; box.appendChild(p); }
+      S.trades.forEach((t) => {
+        const row = document.createElement("div"); row.className = "tr";
+        const when = new Date((t.t || t.t_home) * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        const a = document.createElement("div"), b = document.createElement("div"), s = document.createElement("div"); s.className = "s num";
+        if (t.why === "refused") { a.textContent = (t.team || "") + " · no trade"; s.textContent = when + " · " + t.refused; }
+        else {
+          a.textContent = t.team + " · " + t.n + " at " + cents(t.px) + " → " + cents(t.px_out);
+          b.textContent = money(t.pnl, true); b.className = "num " + (t.pnl >= 0 ? "up" : "down");
+          const why = { timer: "sold on the timer", closed: "sold by hand", undo: "undone", settled: "final score" }[t.why] || t.why;
+          s.textContent = when + " · " + why + " · fees " + money(t.fee) + (t.fill_ms != null ? " · filled " + t.fill_ms + " ms after reaching home" : "");
+        }
+        row.append(a, b, s); box.appendChild(row);
+      });
+    }
+    if (!$("sheet-settings").hidden) {
+      document.querySelectorAll("[data-cfg]").forEach((g) => {
+        const k = g.dataset.cfg;
+        g.querySelectorAll("button").forEach((b) => b.classList.toggle("on", String(S.config[k]) === b.dataset.v));
+      });
+      $("hold-opts").hidden = S.config.exit !== "timer";
     }
   }
   function paintLast() {
@@ -438,34 +639,48 @@ window.SB = (() => {
     if (!last) return;
     const d = new Date(last.raw);
     const hh = d.toLocaleTimeString([], { hour12: false }) + "." + String(d.getMilliseconds()).padStart(3, "0");
-    const name = last.btn === "score" ? (last.team || last.side.toUpperCase()) + " scored" : LABEL[last.btn];
+    const name = last.btn === "score" ? (last.team || (last.side || "").toUpperCase()) + (REMOTE ? " scored" : "") : LABEL[last.btn];
     const who = last.btn !== "score" && last.team ? " · " + last.team : "";
     box.innerHTML = "";
-    const what = document.createElement("div");
-    what.className = "what" + (last.void ? " void" : ""); what.textContent = name + who;
-    const when = document.createElement("div");
-    when.className = "when";
+    const what = document.createElement("div"); what.className = "what" + (last.void ? " void" : ""); what.textContent = name + who;
+    const when = document.createElement("div"); when.className = "when num";
     when.textContent = hh + (last.up === null ? " · sending…" : last.up === -2 ? " · NOT saved: the server refused it" : last.up < 0 ? " · saved" : " · reached home in " + last.up + " ms");
+    const parts = [what, when];
+    let open = false;
+    if (!REMOTE && S && last.btn === "score") {
+      const p = S.positions.find((x) => x.id === last.id), t = S.trades.find((x) => x.id === last.id);
+      const f = document.createElement("div"); f.className = "fill num";
+      open = !!p;
+      if (p) f.textContent = "Bought " + p.n + " at " + cents(p.px) + ", " + p.fill_ms + " ms after it reached home";
+      else if (t && t.why === "refused") { f.textContent = "No trade: " + t.refused; f.style.color = "var(--warn)"; }
+      else if (t) {
+        f.textContent = "Bought at " + cents(t.px) + ", sold at " + cents(t.px_out) + ": ";
+        const s = document.createElement("b"); s.className = t.pnl >= 0 ? "up" : "down"; s.textContent = money(t.pnl, true); f.appendChild(s);
+      }
+      if (f.textContent) parts.push(f);
+    }
     const chips = document.createElement("div"); chips.className = "chips";
     if (last.btn !== "score" && game) {
       for (const side of ["away", "home"]) {
         const c = document.createElement("button");
         c.textContent = game[side]; c.className = last.team === game[side] ? "on" : "";
-        c.onclick = () => { last.team = game[side]; LS("last", last);
-          amend({ btn: "amend", side, team: game[side] }); paintLast(); };
+        c.onclick = () => { last.team = game[side]; LS("last", last); amend({ btn: "amend", side, team: game[side] }); paintLast(); };
         chips.appendChild(c);
       }
     }
-    const u = document.createElement("button");
-    u.className = "undo"; u.textContent = last.void ? "Undone" : "Undo"; u.disabled = last.void;
-    u.onclick = () => { last.void = true; LS("last", last); amend({ btn: "void" }); paintLast(); };
-    chips.appendChild(u);
-    const pl = paperLine();
-    box.append(what, when, ...(pl ? [pl] : []), chips);
+    if (REMOTE || last.btn !== "score" || open) {
+      const u = document.createElement("button");
+      u.className = "undo"; u.textContent = last.void ? "Undone" : open ? "Undo (sell now)" : "Undo"; u.disabled = last.void;
+      u.onclick = () => { last.void = true; LS("last", last); amend({ btn: "void" }); paintLast(); setTimeout(pollState, 600); };
+      chips.appendChild(u);
+    }
+    if (chips.children.length) parts.push(chips);
+    box.append(...parts);
   }
   function paintGame() {
     $("away").querySelector(".code").textContent = game ? game.away : "AWAY";
     $("home").querySelector(".code").textContent = game ? game.home : "HOME";
+    if (REMOTE) document.querySelectorAll(".team .what").forEach((w) => (w.textContent = "scored"));
   }
   function paintGames() {
     const sel = $("game"); sel.innerHTML = "";
@@ -485,31 +700,42 @@ window.SB = (() => {
   }
   $("game").onchange = (e) => {
     const v = e.target.value;
-    if (v === "__signout") {
-      SB.signOut().then(paintGames); return;
-    }
+    if (v === "__signout") { SB.signOut().then(paintGames); return; }
     if (v === "__custom") {
       const away = (prompt("Away team (short code)") || "").trim().toUpperCase().slice(0, 5);
       const home = (prompt("Home team (short code)") || "").trim().toUpperCase().slice(0, 5);
       if (away && home) game = { event: "CUSTOM-" + away + home + "-" + new Date().toISOString().slice(0, 10),
                                  league: "Other", title: away + " at " + home, away, home };
     } else if (v) game = games.find((g) => g.event === v) || game;
-    LS("game", game); paintGames(); paintGame();
+    LS("game", game); paintGames(); paintGame(); pollState();
   };
 
-  // ---- mode and stake
-  $("stake").value = String(stake);
-  $("stake").onchange = (e) => { stake = parseInt(e.target.value, 10); LS("stake", stake); };
-  $("m-live").onclick = () => {
-    const box = $("last"); const n = document.createElement("div"); n.className = "paper";
-    n.textContent = "Live isn't built yet. Paper uses the real order book at the moment your tap reaches home, and sends no order.";
-    box.prepend(n); setTimeout(() => n.remove(), 6000);
-  };
+  // ---- sheets, settings, lock
+  function sheet(id) {
+    document.querySelectorAll(".sheet").forEach((s) => (s.hidden = s.id !== id));
+    $("shade").hidden = !id; paintSheets();
+  }
+  $("shade").onclick = () => sheet(null);
+  document.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => sheet(null)));
+  $("bal").onclick = () => sheet("sheet-activity");
+  $("gear").onclick = () => sheet("sheet-settings");
+  $("m-live").onclick = () => sheet("sheet-live");
+  $("range").querySelectorAll("button").forEach((b) => (b.onclick = () => {
+    range = b.dataset.r; $("range").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); paintSheets(); }));
+  document.querySelectorAll("[data-cfg] button").forEach((b) => (b.onclick = () => {
+    const k = b.parentElement.dataset.cfg, v = k === "exit" ? b.dataset.v : Number(b.dataset.v);
+    post("/api/config", { [k]: v });
+  }));
+  $("reset").onclick = () => { if (confirm("Start over with $1,000 of paper money? Your trades and chart are cleared.")) post("/api/reset", { confirm: "reset" }); };
+  function setLock(v) { locked = v; LS("locked", v); document.body.classList.toggle("locked", v); }
+  $("lock").onclick = () => setLock(!locked);
+  setLock(locked);
 
   // ---- buttons: act on pointerdown, never wait for click
   document.querySelectorAll("[data-btn]").forEach((el) => {
     el.addEventListener("pointerdown", (ev) => {
       ev.preventDefault();
+      if (locked) { $("lock").classList.add("hit"); setTimeout(() => $("lock").classList.remove("hit"), 200); return; }
       el.classList.add("hit"); setTimeout(() => el.classList.remove("hit"), 110);
       record(el.dataset.btn, el.dataset.side, ev);
     });
@@ -523,7 +749,7 @@ window.SB = (() => {
     try { wl = await navigator.wakeLock.request("screen"); $("p-lock").hidden = false; $("p-lock").className = "pill ok";
           wl.addEventListener("release", () => { wl = null; $("p-lock").hidden = true; }); } catch (e) {}
   }
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) { wake(); syncOnce(); flush(); } });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { wake(); syncOnce(); flush(); pollState(); } });
   document.addEventListener("pointerdown", wake, { once: true });
 
   // ---- sign-in (public build only): Google, or a one-time code for someone without a Google account
@@ -541,8 +767,8 @@ window.SB = (() => {
     flush();
   }
   if (REMOTE) {
+    document.querySelectorAll(".trade").forEach((el) => (el.hidden = true));    // trading lives on the home server only
     SB.init({ url: CFG.supabaseUrl, key: CFG.supabaseKey, onSignedOut: (why) => { member = null; showSignIn(why); } });
-    document.querySelector(".seg").parentElement.hidden = true;      // Paper needs the home server
     $("si-google").onclick = () => SB.signInWithGoogle();
     $("si-signout").onclick = () => SB.signOut();
     $("si-usecode").onclick = () => { $("si-codebox").hidden = false; $("si-usecode").hidden = true; };
@@ -562,13 +788,16 @@ window.SB = (() => {
 
   // ---- start
   paintGames(); paintGame(); paintLast(); paintPills();
-  if (!REMOTE) fetch("/api/games").then((r) => r.json()).then((j) => {
-    if (j.games && j.games.length) { games = j.games; LS("games", games); paintGames(); }
-  }).catch(() => {});
+  if (!REMOTE) {
+    fetch("/api/games").then((r) => r.json()).then((j) => {
+      if (j.games && j.games.length) { games = j.games; LS("games", games); paintGames(); }
+    }).catch(() => {});
+    pollState();
+    setInterval(() => { if (!document.hidden) pollState().then(paintSheets); }, 1000);
+  }
   (async () => { for (let i = 0; i < 5; i++) { await syncOnce(); await new Promise((r) => setTimeout(r, 300)); } })();
   setInterval(syncOnce, 10000);
   setInterval(flush, 5000);
-  setInterval(pollPaper, 20000); pollPaper();
   wake(); flush();
   if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("sw.js").catch(() => {});
 })();
