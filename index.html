@@ -33,11 +33,13 @@
   #signin { position: fixed; inset: 0; z-index: 5; background: var(--bg); display: grid; align-content: center;
     gap: 12px; padding: 28px; -webkit-user-select: text; user-select: text; }
   #signin[hidden] { display: none; }
-  #signin h1 { margin: 0; font-size: 28px; } #signin p { margin: 0 0 6px; color: var(--dim); }
+  #signin h1 { margin: 0 0 8px; font-size: 28px; } #signin p { margin: 0 0 6px; color: var(--dim); }
   #signin input { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px;
     padding: 14px 12px; font: inherit; font-size: 17px; }
   #signin button { background: var(--text); color: var(--bg); border-radius: 10px; padding: 14px; font-weight: 700;
     touch-action: manipulation; }
+  #si-in, #si-out, #si-codebox { display: grid; gap: 12px; }
+  #signin button.quiet { background: transparent; color: var(--dim); font-weight: 500; padding: 6px; }
   #si-msg { color: var(--warn); min-height: 1.3em; font-size: 14px; }
   .paper { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--dim); }
   .paper .up { color: var(--ok); font-weight: 700; } .paper .down { color: var(--bad); font-weight: 700; }
@@ -77,10 +79,19 @@
 <body>
 <form id="signin" hidden>
   <h1>Courtside</h1>
-  <p>Sign in with the email you were invited on and the 6-digit code you were sent.</p>
-  <input id="si-email" type="email" inputmode="email" autocomplete="email" placeholder="Email" required>
-  <input id="si-code" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code" maxlength="8" required>
-  <button id="si-go" type="submit">Sign in</button>
+  <div id="si-in">
+    <button id="si-google" type="button">Continue with Google</button>
+    <button id="si-usecode" type="button" class="quiet">I was sent a code instead</button>
+    <div id="si-codebox" hidden>
+      <input id="si-email" type="email" inputmode="email" autocomplete="email" placeholder="Email">
+      <input id="si-code" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code" maxlength="8">
+      <button id="si-go" type="submit">Sign in with the code</button>
+    </div>
+  </div>
+  <div id="si-out" hidden>
+    <p>You're signed in as <b id="si-who"></b>, but that email isn't on the tester list yet. Ask Jackson to add it, then reload.</p>
+    <button id="si-signout" type="button">Sign out</button>
+  </div>
   <div id="si-msg" role="alert"></div>
 </form>
 <header>
@@ -122,6 +133,117 @@
 
 <section class="last" id="last"><span class="empty">Tap the moment it happens. Each tap is timed on the phone, so a slow network can't change it.</span></section>
 
+<script>
+// sb-auth.js: sign-in for any static page on the shared Supabase project (Projects/ACCOUNTS.md).
+// No dependencies. Include it (or let a build step inline it), then:
+//
+//   SB.init({ url, key, onSignedOut });      // url + publishable key from Projects/Supabase/project.json
+//   await SB.completeSignIn();               // call once on load: finishes a Google or link sign-in
+//   if (!SB.session) showYourSignInScreen(); // a button that calls SB.signInWithGoogle()
+//   const r = await SB.call("/rest/v1/things?select=*", { headers: { "Accept-Profile": "myapp" } });
+//
+// Google sign-in is set up once on the project and works from any https://*.jacksondarrow.dev page:
+// a new project needs no Supabase or Google configuration to get sign-in.
+// The session lives in this origin's localStorage, so give each app its own origin.
+window.SB = (() => {
+  const KEY = "sb.session", PKCE = "sb.pkce";
+  let cfg = null, session = null, refreshing = null;
+  const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } };
+  const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+  function keep(j, email) {
+    session = { access_token: j.access_token, refresh_token: j.refresh_token,
+                expires_at: Date.now() + (j.expires_in || 3600) * 1000,
+                email: (j.user && j.user.email) || email || (session && session.email) || "" };
+    localStorage.setItem(KEY, JSON.stringify(session));
+  }
+  function drop(reason) {
+    session = null; localStorage.removeItem(KEY);
+    if (cfg.onSignedOut) cfg.onSignedOut(reason || "");
+  }
+  async function fresh() {      // renew the access token shortly before it runs out; one renewal at a time
+    if (!session || Date.now() < session.expires_at - 60e3) return;
+    if (!refreshing) refreshing = (async () => {
+      try {
+        const r = await call("/auth/v1/token?grant_type=refresh_token",
+          { method: "POST", body: JSON.stringify({ refresh_token: session.refresh_token }) }, false);
+        if (r.ok) keep(await r.json());
+        else if (r.status === 400 || r.status === 401) drop("Signed out. Sign in again.");
+      } catch (e) { /* offline: the caller's request fails and is retried later */ }
+      refreshing = null;
+    })();
+    await refreshing;
+  }
+  async function call(path, opts = {}, auth = true) {
+    if (auth) await fresh();
+    const h = Object.assign({ apikey: cfg.key, "Content-Type": "application/json" }, opts.headers || {});
+    if (auth && session) h.Authorization = "Bearer " + session.access_token;
+    return fetch(cfg.url + path, Object.assign({ cache: "no-store" }, opts, { headers: h }));
+  }
+
+  return {
+    init(c) { cfg = c; session = read(KEY); },
+    get session() { return session; },
+    call, fresh,
+
+    // Google, with PKCE: the page gets a one-time code back in the URL and trades it for the session.
+    async signInWithGoogle() {
+      const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+      localStorage.setItem(PKCE, verifier);
+      location.href = cfg.url + "/auth/v1/authorize?provider=google"
+        + "&redirect_to=" + encodeURIComponent(location.origin + location.pathname)
+        + "&code_challenge=" + b64url(new Uint8Array(digest)) + "&code_challenge_method=s256";
+    },
+
+    // Call once on load. Finishes a sign-in that came back to this page. -> "" or an error to show.
+    async completeSignIn() {
+      const q = new URLSearchParams(location.search), frag = new URLSearchParams(location.hash.slice(1));
+      const clean = () => history.replaceState(null, "", location.pathname);
+      const err = q.get("error_description") || frag.get("error_description");
+      if (err) { clean(); return err.replace(/\+/g, " "); }
+      if (q.get("code")) {
+        const verifier = localStorage.getItem(PKCE);
+        localStorage.removeItem(PKCE); clean();
+        if (!verifier) return "That sign-in was started somewhere else. Try again.";
+        try {
+          const r = await call("/auth/v1/token?grant_type=pkce",
+            { method: "POST", body: JSON.stringify({ auth_code: q.get("code"), code_verifier: verifier }) }, false);
+          const j = await r.json();
+          if (!r.ok || !j.access_token) return "Sign-in didn't finish. Try again.";
+          keep(j);
+        } catch (e) { return "No connection. Try again."; }
+      } else if (frag.get("access_token") && frag.get("refresh_token")) {     // a one-time sign-in link
+        keep({ access_token: frag.get("access_token"), refresh_token: frag.get("refresh_token"),
+               expires_in: parseInt(frag.get("expires_in") || "3600", 10) });
+        clean();
+      }
+      return "";
+    },
+
+    // A one-time code made by an admin script, for someone without a Google account. -> true/false
+    async verifyCode(email, token) {
+      const r = await call("/auth/v1/verify", { method: "POST", body: JSON.stringify({ type: "email", email, token }) }, false);
+      const j = await r.json();
+      if (!r.ok || !j.access_token) return false;
+      keep(j, email);
+      return true;
+    },
+
+    async rpc(schema, fn, args) {       // -> parsed result, or throws
+      const r = await call("/rest/v1/rpc/" + fn, { method: "POST", body: JSON.stringify(args || {}),
+                                                   headers: { "Content-Profile": schema } });
+      if (!r.ok) throw new Error(fn + " " + r.status);
+      return r.json();
+    },
+
+    async signOut() {
+      try { await call("/auth/v1/logout", { method: "POST" }); } catch (e) {}
+      drop("");
+    },
+  };
+})();
+</script>
 <script>window.COURTSIDE = {"supabaseUrl": "https://qxnozafuvppaykbaacjn.supabase.co", "supabaseKey": "sb_publishable_i_dcYXU9FAq8iHKeUztjzw_vVt3L5fr"};</script>
 <script>
 (() => {
@@ -139,43 +261,14 @@
   // The public build talks to Supabase's REST endpoints directly: sign-in, a clock, and one table.
   const CFG = window.COURTSIDE || {};
   const REMOTE = !!CFG.supabaseUrl;
-  let session = LS("session") || null;      // {access_token, refresh_token, expires_at, email}
-  const sb = {
-    refreshing: null,
-    keep(j, email) {
-      session = { access_token: j.access_token, refresh_token: j.refresh_token,
-                  expires_at: Date.now() + (j.expires_in || 3600) * 1000,
-                  email: (j.user && j.user.email) || email || (session && session.email) || "" };
-      LS("session", session);
-    },
-    drop() { session = null; LS("session", null); showSignIn(""); },
-    async fresh() {           // renew the access token shortly before it runs out; one renewal at a time
-      if (!session || Date.now() < session.expires_at - 60e3) return;
-      if (!sb.refreshing) sb.refreshing = (async () => {
-        try {
-          const r = await sb.call("/auth/v1/token?grant_type=refresh_token",
-            { method: "POST", body: JSON.stringify({ refresh_token: session.refresh_token }) }, false);
-          if (r.ok) sb.keep(await r.json());
-          else if (r.status === 400 || r.status === 401) sb.drop();
-        } catch (e) { /* offline: try again later, taps stay queued */ }
-        sb.refreshing = null;
-      })();
-      await sb.refreshing;
-    },
-    async call(path, opts = {}, auth = true) {
-      if (auth) await sb.fresh();
-      const h = Object.assign({ apikey: CFG.supabaseKey, "Content-Type": "application/json" }, opts.headers || {});
-      if (auth && session) h.Authorization = "Bearer " + session.access_token;
-      return fetch(CFG.supabaseUrl + path, Object.assign({ cache: "no-store" }, opts, { headers: h }));
-    },
-  };
+  // Sign-in, token renewal and calls come from the shared module (Projects/Supabase/web/sb-auth.js),
+  // which build_public.py puts in front of this script.
+  const SB = window.SB;
+  let member = null;                        // null: not checked yet; false: signed in but not on the tester list
   async function timeRef() {                // -> {t1, t2}: server clock when it got and answered the call
     if (!REMOTE) return (await fetch("/api/time", { cache: "no-store" })).json();
-    if (!session) throw new Error("signed out");
-    const r = await sb.call("/rest/v1/rpc/server_time",
-      { method: "POST", body: "{}", headers: { "Content-Profile": "courtside" } });
-    if (!r.ok) throw new Error("time " + r.status);
-    const v = await r.json();
+    if (!SB.session) throw new Error("signed out");
+    const v = await SB.rpc("courtside", "server_time");
     return { t1: v, t2: v };
   }
   const COLS = ["id", "event", "btn", "side", "team", "ct", "raw", "sync_age", "ref", "n_try"];
@@ -186,8 +279,8 @@
         headers: { "Content-Type": "application/json" }, body: JSON.stringify({ taps: batch }) });
       return r.json();
     }
-    if (!session) throw new Error("signed out");
-    const post = (rows) => sb.call("/rest/v1/taps?on_conflict=id", { method: "POST",
+    if (!SB.session) throw new Error("signed out");
+    const post = (rows) => SB.call("/rest/v1/taps?on_conflict=id", { method: "POST",
       headers: { "Content-Profile": "courtside", Prefer: "resolution=ignore-duplicates,return=minimal" },
       body: JSON.stringify(rows.map((t) => {
         const o = { off_ms: t.off, rtt_ms: t.rtt };
@@ -225,7 +318,7 @@
   }
   async function syncOnce() {
     try {
-      if (REMOTE) await sb.fresh();
+      if (REMOTE) await SB.fresh();
       const t0 = clock();
       const j = await timeRef();
       const t3 = clock();
@@ -383,14 +476,13 @@
     }
     if (game && !games.some((g) => g.event === game.event)) add(sel, game.event, game.away + " at " + game.home);
     add(sel, "__custom", REMOTE ? "Set the game…" : "Another game…");
-    if (REMOTE && session) add(sel, "__signout", "Sign out" + (session.email ? " (" + session.email + ")" : ""));
+    if (REMOTE && SB.session) add(sel, "__signout", "Sign out" + (SB.session.email ? " (" + SB.session.email + ")" : ""));
     sel.value = game ? game.event : "";
   }
   $("game").onchange = (e) => {
     const v = e.target.value;
     if (v === "__signout") {
-      sb.call("/auth/v1/logout", { method: "POST" }).catch(() => {});
-      sb.drop(); paintGames(); return;
+      SB.signOut().then(paintGames); return;
     }
     if (v === "__custom") {
       const away = (prompt("Away team (short code)") || "").trim().toUpperCase().slice(0, 5);
@@ -430,39 +522,38 @@
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { wake(); syncOnce(); flush(); } });
   document.addEventListener("pointerdown", wake, { once: true });
 
-  // ---- sign-in (public build only): the email Jackson invited, and the one-time code he sent
+  // ---- sign-in (public build only): Google, or a one-time code for someone without a Google account
   function showSignIn(msg) {
     $("signin").hidden = false; $("si-msg").textContent = msg || "";
+    const s = SB.session, out = s && member === false;
+    $("si-in").hidden = out; $("si-out").hidden = !out;
+    if (out) $("si-who").textContent = s.email || "this account";
+  }
+  async function enter() {                  // signed in: are they on the tester list?
+    try { member = await SB.rpc("courtside", "is_member"); } catch (e) { member = null; }   // offline: let them tap, taps queue
+    if (member === false) return showSignIn("");
+    $("signin").hidden = true; paintGames();
+    for (let i = 0; i < 3; i++) await syncOnce();
+    flush();
   }
   if (REMOTE) {
+    SB.init({ url: CFG.supabaseUrl, key: CFG.supabaseKey, onSignedOut: (why) => { member = null; showSignIn(why); } });
     document.querySelector(".seg").parentElement.hidden = true;      // Paper needs the home server
-    const frag = new URLSearchParams(location.hash.slice(1));        // arriving from a sign-in link
-    if (frag.get("access_token") && frag.get("refresh_token")) {
-      sb.keep({ access_token: frag.get("access_token"), refresh_token: frag.get("refresh_token"),
-                expires_in: parseInt(frag.get("expires_in") || "3600", 10) });
-      history.replaceState(null, "", location.pathname);
-    } else if (frag.get("error_description")) {
-      history.replaceState(null, "", location.pathname);
-      showSignIn(frag.get("error_description").replace(/\+/g, " ") + ". Ask for a new code.");
-    }
-    if (!session) showSignIn($("si-msg").textContent);
+    $("si-google").onclick = () => SB.signInWithGoogle();
+    $("si-signout").onclick = () => SB.signOut();
+    $("si-usecode").onclick = () => { $("si-codebox").hidden = false; $("si-usecode").hidden = true; };
     $("signin").onsubmit = async (e) => {
       e.preventDefault();
       const email = $("si-email").value.trim().toLowerCase(), token = $("si-code").value.replace(/\D/g, "");
       if (!email || token.length < 6) return showSignIn("Enter your email and the 6-digit code.");
       $("si-go").disabled = true;
       try {
-        const r = await sb.call("/auth/v1/verify", { method: "POST",
-          body: JSON.stringify({ type: "email", email, token }) }, false);
-        const j = await r.json();
-        if (r.ok && j.access_token) {
-          sb.keep(j, email); $("signin").hidden = true; paintGames();
-          for (let i = 0; i < 3; i++) await syncOnce();
-          flush();
-        } else showSignIn("That code didn't work. Codes last an hour and work once.");
+        if (await SB.verifyCode(email, token)) await enter();
+        else showSignIn("That code didn't work. Codes last an hour and work once.");
       } catch (err) { showSignIn("No connection. Try again."); }
       $("si-go").disabled = false;
     };
+    SB.completeSignIn().then((err) => { if (SB.session) enter(); else showSignIn(err); });
   }
 
   // ---- start
